@@ -14,16 +14,30 @@
 // Run it the way the grader does:
 //   mkdir -p out && MAKEFUN_BOT_DIR=. MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const BOT_DIR = process.env.MAKEFUN_BOT_DIR ?? '/bot';
 const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 mkdirSync(OUTPUT_DIR, { recursive: true });
+const outPath = join(OUTPUT_DIR, 'POSTS.json');
 try {
-  copyFileSync(join(BOT_DIR, 'POSTS.json'), join(OUTPUT_DIR, 'POSTS.json'));
+  copyFileSync(join(BOT_DIR, 'POSTS.json'), outPath);
 } catch (err) {
   console.error(`POSTS.json could not be copied from ${BOT_DIR}: ${(err as Error).message}`);
+  process.exit(1);
+}
+
+// Fail loudly on a malformed list instead of handing the house bad JSON:
+// POSTS.json must hold {"posts": [...]} with 1-4 X post addresses.
+try {
+  const parsed = JSON.parse(readFileSync(outPath, 'utf8')) as { posts?: unknown };
+  const posts = parsed.posts;
+  if (!Array.isArray(posts) || posts.length < 1 || posts.length > 4 || !posts.every((p) => typeof p === 'string' && p.startsWith('https://x.com/'))) {
+    throw new Error('POSTS.json must hold {"posts": [...]} with 1-4 https://x.com/ addresses');
+  }
+} catch (err) {
+  console.error(`POSTS.json is not a valid post list: ${(err as Error).message}`);
   process.exit(1);
 }
